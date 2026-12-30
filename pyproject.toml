@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nepal-tender-watcher"
+version = "0.1.0"
+description = "Public procurement and notice watcher in Python and Selenium 4 with robots.txt guard, SQLite diffing, CSV export, and email digest generation."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Bhargav Kumar Saha", email = "bhargavsah2026@gmail.com" }]
+dependencies = [
+    "selenium>=4.25,<5",
+    "python-dotenv>=1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8,<10",
+    "pytest-html>=4",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+tender-watcher = "tender_watcher.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"
+markers = [
+    "e2e: headless Chrome Selenium end-to-end tests",
+    "live: tests that hit live public websites",
+]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
