@@ -1,4 +1,16 @@
+from tender_watcher.config import Settings
 from tender_watcher.models import Notice
+
+
+def test_settings_handles_empty_env_vars(monkeypatch):
+    monkeypatch.setenv("SMTP_PORT", "")
+    monkeypatch.setenv("TENDER_TIMEOUT_SECONDS", "")
+    monkeypatch.setenv("TENDER_DEFAULT_CRAWL_DELAY", "  ")
+    settings = Settings.from_env(env_file=None)
+    assert settings.smtp_port == 587
+    assert settings.timeout_seconds == 20
+    assert settings.default_crawl_delay == 5.0
+    assert settings.smtp_configured is False
 
 
 def test_notice_normalizes_whitespace_and_hashes():

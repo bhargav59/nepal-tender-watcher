@@ -15,6 +15,18 @@ def _parse_bool(value: str | None, default: bool) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _parse_int(value: str | None, default: int) -> int:
+    if value is None or value.strip() == "":
+        return default
+    return int(value.strip())
+
+
+def _parse_float(value: str | None, default: float) -> float:
+    if value is None or value.strip() == "":
+        return default
+    return float(value.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     db_path: Path = Path("data/tenders.db")
@@ -46,14 +58,14 @@ class Settings:
             db_path=Path(os.getenv("TENDER_DB_PATH", "data/tenders.db")),
             output_dir=Path(os.getenv("TENDER_OUTPUT_DIR", "output")),
             headless=_parse_bool(os.getenv("TENDER_HEADLESS"), True),
-            timeout_seconds=int(os.getenv("TENDER_TIMEOUT_SECONDS", "20")),
+            timeout_seconds=_parse_int(os.getenv("TENDER_TIMEOUT_SECONDS"), 20),
             user_agent=os.getenv(
                 "TENDER_USER_AGENT",
                 cls.user_agent,
             ),
-            default_crawl_delay=float(os.getenv("TENDER_DEFAULT_CRAWL_DELAY", "5.0")),
+            default_crawl_delay=_parse_float(os.getenv("TENDER_DEFAULT_CRAWL_DELAY"), 5.0),
             smtp_host=os.getenv("SMTP_HOST", "").strip(),
-            smtp_port=int(os.getenv("SMTP_PORT", "587")),
+            smtp_port=_parse_int(os.getenv("SMTP_PORT"), 587),
             smtp_user=os.getenv("SMTP_USER", "").strip(),
             smtp_password=os.getenv("SMTP_PASSWORD", ""),
             smtp_use_tls=_parse_bool(os.getenv("SMTP_USE_TLS"), True),
