@@ -1,0 +1,59 @@
+name: Watch Public Notices
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Source adapter to run"
+        required: true
+        default: "ppmo"
+        type: choice
+        options:
+          - ppmo
+          - bolpatra
+  schedule:
+    # Daily at 09:00 NPT (03:15 UTC)
+    - cron: "15 3 * * *"
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          pip install .
+
+      - name: Restore prior SQLite state (if cached)
+        uses: actions/cache@v4
+        with:
+          path: data/tenders.db
+          key: tenders-db-${{ github.event.inputs.source || 'ppmo' }}-${{ github.run_id }}
+          restore-keys: |
+            tenders-db-${{ github.event.inputs.source || 'ppmo' }}-
+
+      - name: Run watcher
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          DIGEST_FROM: ${{ secrets.DIGEST_FROM }}
+          DIGEST_TO: ${{ secrets.DIGEST_TO }}
+        run: |
+          tender-watcher run --source "${{ github.event.inputs.source || 'ppmo' }}" --output-dir output
+
+      - name: Upload CSV, digest, and error snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tender-output-${{ github.run_number }}
+          path: output/
+          retention-days: 30

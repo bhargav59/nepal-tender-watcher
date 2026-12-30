@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Verify Chrome is available for headless Selenium
+        run: |
+          google-chrome --version || chromium --version
+
+      - name: Run Ruff lint
+        run: ruff check src tests
+
+      - name: Run unit and Selenium E2E tests
+        run: pytest --html=reports/pytest-report.html --self-contained-html
+
+      - name: Upload test report and diagnostics on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: reports/
+          retention-days: 14
