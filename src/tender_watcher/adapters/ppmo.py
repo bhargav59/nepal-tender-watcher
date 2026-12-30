@@ -42,9 +42,11 @@ class PpmoAdapter(NoticeAdapter):
                 continue
 
             href_l = href.lower()
+            if "/gallery/" in href_l:
+                continue
             is_notice_link = any(
                 token in href_l
-                for token in ("/content/", "/notice", "/news", "/tender", ".pdf", "/post/", "/detail")
+                for token in ("/content/", "/notice", "/news", "/tender", ".pdf", "/post/")
             )
             if not is_notice_link:
                 continue

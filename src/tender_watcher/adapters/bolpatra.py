@@ -6,6 +6,7 @@ import hashlib
 import urllib.parse
 
 from selenium import webdriver
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
@@ -27,39 +28,73 @@ class BolpatraAdapter(NoticeAdapter):
     def extract(self, driver: webdriver.Chrome, timeout: int = 20) -> list[Notice]:
         wait = WebDriverWait(driver, timeout)
         wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "#root")))
-        # Wait until the React SPA renders meaningful content inside #root.
-        wait.until(lambda d: len(normalize_text(d.find_element(By.CSS_SELECTOR, "#root").text)) > 40)
+        # Wait for the SPA's async data fetch to render table rows rather than stopping
+        # as soon as the navigation shell hydrates.
+        try:
+            wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "table tbody tr")))
+        except TimeoutException:
+            wait.until(lambda d: len(normalize_text(d.find_element(By.CSS_SELECTOR, "#root").text)) > 40)
 
         base_url = driver.current_url
         notices: list[Notice] = []
         seen: set[str] = set()
 
-        # First look for structured table rows (common in procurement listings).
+        # Live Bolpatra /projects table layout:
+        #   col 0: IFB No.
+        #   col 1: Project / public entity (title, IFB, entity, "Published", BS date, AD date)
+        #   col 2: Deadline NST (BS date, AD date, days left)
+        #   col 3: Status
         rows = driver.find_elements(By.CSS_SELECTOR, "table tbody tr")
         for row in rows:
-            cells = [normalize_text(c.text) for c in row.find_elements(By.CSS_SELECTOR, "td")]
-            cells = [c for c in cells if c]
-            if len(cells) < 2:
+            tds = row.find_elements(By.CSS_SELECTOR, "td")
+            if len(tds) < 2:
                 continue
             links = row.find_elements(By.CSS_SELECTOR, "a[href]")
             href = urllib.parse.urljoin(base_url, links[0].get_attribute("href")) if links else base_url
-            title = cells[1] if len(cells[0]) <= 24 and len(cells) >= 2 else cells[0]
-            notice_id = cells[0] if len(cells[0]) <= 40 else ""
-            org = cells[2] if len(cells) >= 3 else ""
-            deadline = cells[-1] if len(cells) >= 4 else ""
-            uid_key = f"{notice_id}|{title}|{href}"
+            raw_id = normalize_text(tds[0].text)
+            proj_lines = [normalize_text(line) for line in tds[1].text.splitlines() if normalize_text(line)]
+
+            title = proj_lines[0] if proj_lines else raw_id
+            organization = ""
+            published_date = ""
+            if len(proj_lines) >= 3:
+                # Skip repeated IFB line when present.
+                org_idx = 2 if proj_lines[1] == raw_id else 1
+                if org_idx < len(proj_lines) and proj_lines[org_idx].lower() != "published":
+                    organization = proj_lines[org_idx]
+            for line in proj_lines:
+                if "AD" in line and not published_date:
+                    published_date = line
+
+            deadline_lines = (
+                [normalize_text(line) for line in tds[2].text.splitlines() if normalize_text(line)]
+                if len(tds) >= 3
+                else []
+            )
+            deadline = ""
+            for line in deadline_lines:
+                if "AD" in line:
+                    deadline = line
+                    break
+            if not deadline and deadline_lines:
+                deadline = " | ".join(deadline_lines[:2])
+
+            status = normalize_text(tds[3].text) if len(tds) >= 4 else "listed"
+            notice_id = raw_id or hashlib.sha256(f"{title}|{href}".encode()).hexdigest()[:16]
+            uid_key = f"{notice_id}|{href}"
             if uid_key in seen:
                 continue
             seen.add(uid_key)
             notices.append(
                 Notice(
                     source=self.name,
-                    notice_id=notice_id or hashlib.sha256(uid_key.encode()).hexdigest()[:16],
+                    notice_id=notice_id,
                     title=title,
                     url=href,
-                    organization=org,
+                    organization=organization,
+                    published_date=published_date,
                     deadline=deadline,
-                    status="listed",
+                    status=status,
                 )
             )
 
